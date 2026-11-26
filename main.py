@@ -6,7 +6,7 @@ from pathlib import Path
 import pymupdf
 import streamlit as st
 
-from rag import DEFAULT_PDF, ROOT, ask, display_filename, index_pdf, is_indexed, pdf_id
+from rag import DEFAULT_PDF, ROOT, ask, display_filename, index_pdf, is_indexed, pdf_id, search
 
 
 def pdf_page_image(pdf_path, page_number):
@@ -62,6 +62,7 @@ def main():
     if st.session_state.get("document_id") != document_id:
         st.session_state.document_id = document_id
         st.session_state.result = None
+        st.session_state.clip_results = None
 
     st.subheader("3. Ask a question")
     st.caption("Try: Explain Figure 1. · Compare the BLEU scores in Table 2. · What is multi-head attention?")
@@ -92,6 +93,32 @@ def main():
                     st.image(pdf_page_image(pdf_path, source["page"]), width="stretch")
         with st.expander("Agent search steps"):
             st.json(result["tool_calls"])
+
+    st.subheader("4. Search images with CLIP")
+    st.caption("Describe an image in a short English phrase to find matching PDF figures.")
+    with st.form("clip_search"):
+        image_query = st.text_input("Image description", value="Transformer encoder decoder diagram")
+        find_images = st.form_submit_button("Search images")
+    if find_images:
+        st.session_state.clip_results = None
+        try:
+            with st.spinner("Finding images with CLIP..."):
+                st.session_state.clip_results = search(image_query, document_id, kind="image_clip")
+        except Exception as error:
+            st.error(f"Image search failed: {error}")
+
+    clip_results = st.session_state.get("clip_results")
+    if clip_results is not None:
+        if not clip_results:
+            st.info("No indexed images found in this PDF.")
+        for rank, node in enumerate(clip_results, start=1):
+            st.write(f"**{rank}. {display_filename(node.metadata['file'])} — page {node.metadata['page']}**")
+            path = Path(node.metadata["image_path"])
+            if path.is_file():
+                st.image(str(path), width="stretch")
+            else:
+                st.warning("Image file missing. Index this PDF again to recreate it.")
+            st.caption(node.text)
 
 
 if __name__ == "__main__":

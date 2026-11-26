@@ -68,6 +68,12 @@ Question → initial text search → LangChain agent (Qwen)
   `openai/CLIP` package installed from GitHub. It does not generate descriptions.
   We index the original PDF captions instead. Qwen receives retrieved text and
   captions; the interface displays the original figures and table screenshots.
+- **Search images with CLIP** in Streamlit searches image embeddings directly,
+  without calling Qwen or searching captions. Enter a short English description,
+  such as `Transformer encoder decoder diagram`. The agent's `search_images`
+  tool combines CLIP and caption results using reciprocal rank fusion.
+  In Python, use `search(query, pdf_id(pdf_path), kind="image_clip")` for the
+  same direct image search. Existing CLIP embeddings remain compatible.
 - **LangChain** exposes three search functions as tools. Qwen chooses which to
   call and can search again. Expand **Agent search steps** to see the queries.
 - Sources include the filename and **PDF page number (starting at 1)**.
@@ -103,7 +109,8 @@ rebuild complex merged cells as a DataFrame. It handles this paper's horizontal
 table rules and uses PyMuPDF's table detector for other layouts. Borderless
 tables and vector-only figures can fall back to a full-page screenshot.
 Scanned PDFs need OCR, which this example does not include. CLIP image
-search queries must fit its 77-token limit, so keep them short. Local-model answers can
+search queries must fit its 77-token limit; longer queries show an error asking
+for a shorter description. Local-model answers can
 be wrong; check the displayed sources, especially equations and exact numbers.
 
 The slide suggests a machine-maintenance document; this project uses the paper

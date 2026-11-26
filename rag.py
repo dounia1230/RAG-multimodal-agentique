@@ -6,6 +6,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
+import clip
 import pymupdf
 from dotenv import load_dotenv
 from langchain.agents import create_agent
@@ -179,26 +180,40 @@ def is_indexed(pdf_path=DEFAULT_PDF):
 
 # 5. Retrieve only from the selected PDF, with the matching embedding model.
 def search(question, document_id, kind="text", top_k=3):
+    """Search text, tables, hybrid images, or image_clip for CLIP-only retrieval."""
+    question = question.strip()
+    if not question:
+        raise ValueError("Enter a search query.")
+    if top_k < 1:
+        raise ValueError("top_k must be at least 1.")
+    if kind in {"image", "image_clip"}:
+        try:
+            clip.tokenize(question)
+        except RuntimeError as error:
+            raise ValueError("CLIP accepts at most 77 tokens. Use a shorter image description.") from error
     text_store, image_store = stores()
-    if kind == "image":
+    if kind in {"image", "image_clip"}:
         # Caption retrieval helps with exact labels; CLIP adds visual similarity.
-        caption_hits = search(question, document_id, kind="image_caption", top_k=top_k)
+        caption_hits = (search(question, document_id, kind="image_caption", top_k=top_k)
+                        if kind == "image" else [])
         store, vector = image_store, clip_model().get_query_embedding(question)
     else:
         caption_hits = []
         store, vector = text_store, text_model().get_query_embedding(question)
     result = store.query(VectorStoreQuery(
         query_embedding=vector, similarity_top_k=top_k,
-        filters=filters(document_id, "image" if kind == "image_caption" else kind),
+        filters=filters(document_id, "image" if kind in {"image_caption", "image_clip"} else kind),
     ))
-    # Merge by rank rather than comparing scores from different vector spaces.
-    hits = []
-    for i in range(max(len(caption_hits), len(result.nodes or []))):
-        candidates = caption_hits[i:i + 1] + (result.nodes or [])[i:i + 1]
-        for node in candidates:
-            if not any(n.node_id == node.node_id for n in hits):
-                hits.append(node)
-    return hits[:top_k]
+    if kind != "image":
+        return (result.nodes or [])[:top_k]
+    # Reciprocal rank fusion lets both CLIP and captions affect the result order.
+    # Raw similarity scores belong to different vector spaces and cannot be added.
+    hits, ranks = {}, {}
+    for ranking in [result.nodes or [], caption_hits]:
+        for rank, node in enumerate(ranking, start=1):
+            hits[node.node_id] = node
+            ranks[node.node_id] = ranks.get(node.node_id, 0) + 1 / (60 + rank)
+    return [hits[node_id] for node_id in sorted(ranks, key=ranks.get, reverse=True)[:top_k]]
 
 
 # 6. Qwen chooses search tools through LangChain, then answers from the results.

@@ -47,7 +47,7 @@ def main():
             except Exception as error:
                 st.error(f"Indexing failed: {error}")
                 st.stop()
-        st.caption("Index once. The first run loads the text and CLIP embedding models.")
+        st.caption("Text embeddings: nomic-embed-text via Ollama. Image embeddings: CLIP.")
 
     try:
         ready = is_indexed(pdf_path)

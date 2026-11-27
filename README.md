@@ -17,10 +17,11 @@ uv run streamlit run main.py
 Your container is already running on **localhost:5433**; the defaults in
 `.env.example` match `docker-compose.yml`. If needed, start it again with
 `docker compose up -d`. Ollama must also be running. The answer model found on this
-machine is `Qwen3:8b`. On another machine, install it with:
+machine is `Qwen3:8b`; text embeddings use `nomic-embed-text`. Install both with:
 
 ```powershell
 ollama pull Qwen3:8b
+ollama pull nomic-embed-text
 ```
 
 Open the Streamlit URL, keep the included PDF, click **Index this PDF**, then ask
@@ -45,7 +46,7 @@ PDF
  ├─ PyMuPDF → table text + screenshots ───────────┤
  └─ PyMuPDF → figures → PDF captions ───────┤
                                                 ↓
-                              MiniLM text embeddings (384)
+                              Nomic text embeddings (768)
                                                 ↓
                                    pgvector text table
 
@@ -61,7 +62,11 @@ Question → initial text search → LangChain agent (Qwen)
 
 - **LlamaIndex** reads the PDF, splits text and stores/retrieves nodes through
   `PGVectorStore`.
-- **MiniLM** embeds text, table text and PDF figure captions. **CLIP**
+- **nomic-embed-text** via Ollama embeds text, table text and PDF figure captions
+  into 768-dimensional vectors. LlamaIndex adds `search_document:` to indexed
+  text and `search_query:` to questions, following the
+  [Nomic model instructions](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5).
+  **CLIP**
   embeds figures and short image-search queries in a shared visual space.
   These are different vector spaces, so they use separate database tables.
 - **CLIP** uses `ClipEmbedding` from `llama-index-embeddings-clip` and the
@@ -83,8 +88,11 @@ showing the original PDF page, figure or table, so equations keep their layout.
 Upload storage hashes are hidden from filenames. The notebook renders answers
 as Markdown too.
 
-The project creates `data_course_text_v1` and `data_course_images_v1` inside the
-existing database. Keep `artifacts/` with the database: it contains the images
+The project creates `data_course_nomic_text_v1` and `data_course_images_v1` inside
+the existing database. After upgrading from MiniLM, click **Index this PDF** once
+for each PDF: its old 384-dimensional vectors cannot be reused with Nomic.
+The old `data_course_text_v1` table is preserved; the app uses the new Nomic table.
+Keep `artifacts/` with the database: it contains the images
 referenced by stored metadata. Indexing computes all embeddings before replacing
 the selected PDF's entries; the final writes to the two tables are not atomic.
 If a database write fails, run indexing again.

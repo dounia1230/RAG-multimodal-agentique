@@ -13,7 +13,7 @@ import rag
 def retrieval(monkeypatch):
     text_store, image_store = Mock(), Mock()
     text_encoder, image_encoder = Mock(), Mock()
-    text_encoder.get_query_embedding.return_value = [0.1] * 384
+    text_encoder.get_query_embedding.return_value = [0.1] * 768
     image_encoder.get_query_embedding.return_value = [0.2] * 512
     monkeypatch.setattr(rag, "stores", lambda: (text_store, image_store))
     monkeypatch.setattr(rag, "text_model", lambda: text_encoder)

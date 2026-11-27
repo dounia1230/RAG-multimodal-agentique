@@ -14,7 +14,7 @@ from langchain_ollama import ChatOllama
 from llama_index.core.node_parser import SentenceSplitter
 from llama_index.core.schema import TextNode
 from llama_index.core.vector_stores import MetadataFilter, MetadataFilters, VectorStoreQuery
-from llama_index.embeddings.huggingface import HuggingFaceEmbedding
+from llama_index.embeddings.ollama import OllamaEmbedding
 from llama_index.embeddings.clip import ClipEmbedding
 from llama_index.readers.file import PyMuPDFReader
 from llama_index.vector_stores.postgres import PGVectorStore
@@ -24,7 +24,7 @@ load_dotenv(ROOT / ".env")
 DEFAULT_PDF = ROOT / "pdfs" / "attention is all you need.pdf"
 OLLAMA_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
 LLM_MODEL = os.getenv("OLLAMA_MODEL", "Qwen3:8b")
-TEXT_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+TEXT_MODEL = "nomic-embed-text"
 
 
 def display_filename(filename):
@@ -44,7 +44,11 @@ def format_answer(answer):
 # 1. Load the two open-source embedding models only once.
 @lru_cache
 def text_model():
-    return HuggingFaceEmbedding(model_name=TEXT_MODEL, device="cpu")
+    return OllamaEmbedding(
+        model_name=TEXT_MODEL, base_url=OLLAMA_URL,
+        text_instruction="search_document:", query_instruction="search_query:",
+        embed_batch_size=16, client_kwargs={"timeout": 300},
+    )
 
 
 @lru_cache
@@ -53,7 +57,7 @@ def clip_model():
     return ClipEmbedding(model_name="ViT-B/32")
 
 
-# 2. Keep text (384 dimensions) and CLIP images (512) in separate PGVector tables.
+# 2. Keep Nomic text (768) and CLIP images (512) in separate PGVector tables.
 @lru_cache
 def stores():
     connection = dict(
@@ -64,7 +68,7 @@ def stores():
         password=os.getenv("PGPASSWORD", "rag_password"),
     )
     return (
-        PGVectorStore.from_params(**connection, table_name="course_text_v1", embed_dim=384),
+        PGVectorStore.from_params(**connection, table_name="course_nomic_text_v1", embed_dim=768),
         PGVectorStore.from_params(**connection, table_name="course_images_v1", embed_dim=512),
     )
 
@@ -151,7 +155,7 @@ def index_pdf(pdf_path=DEFAULT_PDF, progress=print):
     document_id = pdf_id(pdf_path)
     progress("Extracting text, figures and tables...")
     text_nodes, image_nodes = extract_pdf(pdf_path)
-    progress("Embedding text and figure captions...")
+    progress("Embedding text, tables and figure captions with nomic-embed-text...")
     vectors = text_model().get_text_embedding_batch([n.text for n in text_nodes])
     for node, vector in zip(text_nodes, vectors):
         node.embedding = vector
